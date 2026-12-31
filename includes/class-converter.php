@@ -504,7 +504,9 @@ class NExT_Blogspot2WP_Converter {
 	 * @return string
 	 */
 	private function wrap_block( $block_name, $attrs, $inner_html ) {
-		$attrs_str = empty( $attrs ) ? '' : ' ' . wp_json_encode( $attrs );
+		// serialize_block_attributes() は "--" や "<" ">" をエスケープするため、
+		// フィード由来の値（iframe の src など）でブロックコメントが途中で閉じられるのを防ぐ。
+		$attrs_str = empty( $attrs ) ? '' : ' ' . serialize_block_attributes( $attrs );
 		return "<!-- wp:{$block_name}{$attrs_str} -->\n"
 			. $inner_html
 			. "\n<!-- /wp:{$block_name} -->";

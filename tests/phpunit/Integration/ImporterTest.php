@@ -204,4 +204,30 @@ class ImporterTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	/**
+	 * unfiltered_html 権限を持つユーザーで実行しても、フィード由来の script やイベント属性が保存されないことを検証する。
+	 */
+	public function test_import_post_sanitizes_feed_html_even_for_unfiltered_html_user() {
+		// wp --user=admin で実行した状態を再現する（管理者は unfiltered_html を持つため kses フィルターが無効になる）。
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$blogger_post            = $this->build_blogger_post(
+			'2222.post-1',
+			'https://example.blogspot.com/2026/08/xss.html',
+			'安全なタイトル'
+		);
+		$blogger_post['title']   = '<script>alert("title")</script>安全なタイトル';
+		$blogger_post['content'] = '<p onclick="alert(1)">本文</p><script>alert(2)</script>';
+
+		$actual = $this->create_importer()->import_post( $blogger_post, array( 'skip_images' => true ) );
+
+		$this->assertSame( 'imported', $actual['result'] );
+
+		$saved = get_post( $actual['post_id'] );
+		$this->assertStringNotContainsString( '<script', $saved->post_content );
+		$this->assertStringNotContainsString( 'onclick', $saved->post_content );
+		$this->assertStringContainsString( '本文', $saved->post_content );
+		$this->assertStringNotContainsString( '<script', $saved->post_title );
+	}
 }

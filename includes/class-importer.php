@@ -101,12 +101,12 @@ class NExT_Blogspot2WP_Importer {
 		// 本文変換（HTML → Gutenberg ブロック）
 		// 画像インポートがある場合は post_id 確定後に変換するため、ここではスキップ時のみ変換する
 		$post_content = $options['skip_images']
-			? $this->converter->convert( $content, (int) $existing_id, $post_date )
+			? $this->sanitize_content( $this->converter->convert( $content, (int) $existing_id, $post_date ) )
 			: '';
 
 		// 投稿データ組み立て
 		$post_data = array(
-			'post_title'        => $title,
+			'post_title'        => wp_kses_data( $title ),
 			'post_name'         => $slug,
 			'post_content'      => $post_content,
 			'post_status'       => $options['post_status'],
@@ -154,7 +154,7 @@ class NExT_Blogspot2WP_Importer {
 			}
 
 			// 本文変換（post_id 確定済みなので画像も正しく紐付けられる）。
-			$post_content = $this->converter->convert( $content, $post_id, $post_date );
+			$post_content = $this->sanitize_content( $this->converter->convert( $content, $post_id, $post_date ) );
 			wp_update_post(
 				array(
 					'ID'           => $post_id,
@@ -176,6 +176,20 @@ class NExT_Blogspot2WP_Importer {
 			'post_id' => $post_id,
 			'message' => '',
 		);
+	}
+
+	/**
+	 * フィード由来の本文 HTML をサニタイズする。
+	 *
+	 * Blogger フィードの内容は外部（ブログ所有者・通信経路）が制御できる入力のため、
+	 * 実行ユーザーの unfiltered_html 権限（wp --user=admin 実行時など）に関係なく
+	 * 常に投稿用の許可タグ（wp_kses_post）に絞り込み、script やイベント属性を除去する。
+	 *
+	 * @param string $content ブロック変換済みの本文
+	 * @return string
+	 */
+	private function sanitize_content( $content ) {
+		return wp_kses_post( $content );
 	}
 
 	/**

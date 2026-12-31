@@ -24,6 +24,17 @@ final class ConverterTest extends TestCase {
 		parent::set_up();
 
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		// WordPress コアの serialize_block_attributes() と同じエスケープを行うスタブ。
+		Functions\when( 'serialize_block_attributes' )->alias(
+			static function ( $attrs ) {
+				$json = json_encode( $attrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+				$json = preg_replace( '/--/', '\\u002d\\u002d', $json );
+				$json = preg_replace( '/</', '\\u003c', $json );
+				$json = preg_replace( '/>/', '\\u003e', $json );
+				$json = preg_replace( '/&/', '\\u0026', $json );
+				return preg_replace( '/\\\\"/', '\\u0022', $json );
+			}
+		);
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
@@ -76,5 +87,22 @@ final class ConverterTest extends TestCase {
 		$this->assertStringContainsString( '<!-- wp:core/list', $result );
 		$this->assertStringContainsString( '<li>one</li>', $result );
 		$this->assertStringContainsString( '<li>two</li>', $result );
+	}
+
+	/**
+	 * フィード由来の値でブロックコメントが途中で閉じられないこと。
+	 *
+	 * @covers ::convert
+	 */
+	public function test_block_attributes_cannot_close_block_comment(): void {
+		$result = $this->make_converter()->convert(
+			'<iframe src="https://example.com/x--><script>alert(1)</script>"></iframe>'
+		);
+
+		$first_line = strtok( $result, "\n" );
+		$this->assertStringStartsWith( '<!-- wp:core/embed {', $first_line );
+		$this->assertStringEndsWith( '} -->', $first_line );
+		$this->assertSame( 1, substr_count( $first_line, '-->' ) );
+		$this->assertStringNotContainsString( '<script', $first_line );
 	}
 }
